@@ -1,2 +1,4 @@
 # Field calibration
 Cold KOEO coolant 27 C, IAT 61 C (suspect), MAP 15 PSI, IAC 117. TPS repeated closed 0.84–0.88 V, WOT 4.12 V; initial 1.25 V unexplained. O2 observed 0.06–0.82 V. Warm fan-on A/C off RPM 768, MAP 5.80 PSI, IAC 0; A/C on RPM 864, MAP 6.93 PSI, IAC 21. Voltage MM/OLED tender disconnected: KOEO unloaded 12.88/12.69, loaded 12.60/12.44, running A/C off 14.05/13.80, on 14.06/13.50, original running 14.60/13.63. No correction. IAT resistance and GPS speed testing pending. Cam/crank unresolved.
+
+Live Android v0.3 verified stationary, OLED agreement for available PIDs. Old IAT KOEO 75 C at coolant 41 C; replacement Crown 33004280 KOEO 43 C at coolant 44 C. Warm replacement IAT 57 C, coolant 83 C, AC on RPM 1152, MAP 5.98 PSI, voltage 13.50, IAC31, spark12, O2 0.78. Conditions not identical. BLE range about 1 m on fender; raised on empty box about 1.5 m toward front, no improvement rear. Automatic reconnect observed. Engine-running range not tested.

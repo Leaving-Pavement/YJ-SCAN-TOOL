@@ -98,7 +98,7 @@ private val teal=Color(0xFF2DD4BF)
                         Row(Modifier.fillMaxWidth().height(40.dp),verticalAlignment=Alignment.CenterVertically){
                             Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 Text("YJ-SCAN",fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
-                                Text(linkLabel,fontSize=10.sp,color=linkColor,maxLines=1)
+                                Text(linkLabel+(if(!demo&&ble.rssi!=null)" "+ble.rssi+" dBm" else ""),fontSize=10.sp,color=linkColor,maxLines=1)
                             }
                             if(tab==0)TextButton(onClick={full=!full},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(if(full)"Exit" else "Drive view")}
                         }
@@ -113,7 +113,7 @@ private val teal=Color(0xFF2DD4BF)
                         1->{item{Text("Engine speed · RPM",style=MaterialTheme.typography.titleLarge);ClusterPlot(history,4000f,blue);Text("0–4000 RPM · 30 seconds · "+linkLabel)};item{Text("O₂ voltage",style=MaterialTheme.typography.titleLarge);ClusterPlot(oxygenHistory,1f,teal);Text("0–1 V · 30 seconds · "+linkLabel)}}
                         2->{item{Card{Column(Modifier.padding(16.dp)){Text("Fault codes",style=MaterialTheme.typography.titleLarge);Text(if(!demo)"Live fault-code requests are not enabled in this release" else if(scanned)"Demo: no stored code bytes · 10 FE 0E" else "Demo request ready");Button(onClick={scanned=true},enabled=demo){Text("Read demo codes")};Text("Erase remains physical-scanner only.")}}}}
                         3->{item{Text("Data logging",style=MaterialTheme.typography.titleLarge);Text("Not enabled in v0.3. Future sessions will preserve raw readings, validity, timestamps and CSV export. No simulated data is recorded as vehicle data.")}}
-                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Text("Bluetooth: "+linkLabel,color=linkColor);Text(if(demo)"Demo data only" else ble.detail);Button(onClick={if(bleAllowed(context)){permission=true;demo=false;ble.stop();ble.start()}else permissionLauncher.launch(blePermissions())}){Text("Connect scanner")};Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{if(it){demo=true;scanned=false}else if(bleAllowed(context)){permission=true;demo=false}else permissionLauncher.launch(blePermissions())})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text(if(demo)"Raw data viewer · simulated" else "Raw data viewer · live",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.3 · Firmware protocol 1 · Felipe Rabat")}}
+                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Text("Bluetooth: "+linkLabel,color=linkColor);Text(if(demo)"Demo data only" else ble.detail);BluetoothDiagnostics(ble,demo);Button(onClick={if(bleAllowed(context)){permission=true;demo=false;ble.stop();ble.start()}else permissionLauncher.launch(blePermissions())}){Text("Connect scanner")};Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{if(it){demo=true;scanned=false}else if(bleAllowed(context)){permission=true;demo=false}else permissionLauncher.launch(blePermissions())})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text(if(demo)"Raw data viewer · simulated" else "Raw data viewer · live",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.3.1 · Firmware protocol 1 · Felipe Rabat")}}
                     }
                 }
             }
@@ -194,4 +194,38 @@ private fun fmt(v:Double?,digits:Int=0)=if(v==null)"—" else String.format(java
   for(i in 0..4){val y=size.height*i/4;drawLine(Color.Gray.copy(alpha=.3f),Offset(0f,y),Offset(size.width,y))}
   samples.zipWithNext().forEachIndexed{i,(a,b)->val step=size.width/59;drawLine(color,Offset(i*step,size.height*(1-a/max).coerceIn(0f,1f)),Offset((i+1)*step,size.height*(1-b/max).coerceIn(0f,1f)),2.dp.toPx())}
  }}
+}
+
+@Composable private fun BluetoothDiagnostics(ble:BleLink,demo:Boolean){
+ Card(Modifier.fillMaxWidth().padding(vertical=6.dp)){
+  Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+   Text("Bluetooth diagnostics",style=MaterialTheme.typography.titleMedium)
+   Text(if(demo)"DEMO — no simulated radio measurements" else ble.state)
+   val r=if(demo)null else ble.rssi
+   val signal=when{r==null->"No current sample";r>=-65->"Strong";r>=-80->"Moderate";r>=-90->"Weak";else->"Very weak"}
+   Text(r?.let{"$it dBm"}?:"— dBm",fontSize=30.sp,fontWeight=FontWeight.Bold)
+   Text(signal+" · indicative only")
+   LinearProgressIndicator(progress={if(r==null)0f else ((r+100)/60f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+   Text("Last connected RSSI: "+(ble.lastRssi?.toString()?:"—")+" dBm")
+   Text("Min / max: "+(ble.minRssi?.toString()?:"—")+" / "+(ble.maxRssi?.toString()?:"—")+" dBm")
+   Text("Advertisement RSSI: "+(ble.scanRssi?.toString()?:"—")+" dBm")
+   Text("Signal history · one sample per ~2 seconds")
+   Canvas(Modifier.fillMaxWidth().height(100.dp)){
+    for(i in 0..3){val y=size.height*i/3;drawLine(Color.Gray.copy(alpha=.35f),Offset(0f,y),Offset(size.width,y))}
+    val data=ble.signalHistory.toList();val step=size.width/(data.size-1).coerceAtLeast(1)
+    data.zipWithNext().forEachIndexed{i,(a,b)->if(a!=null&&b!=null)drawLine(Color(0xFFE5B65B),Offset(i*step,size.height*(1-((a+100)/60f).coerceIn(0f,1f))),Offset((i+1)*step,size.height*(1-((b+100)/60f).coerceIn(0f,1f))),2.dp.toPx())}
+   }
+   Text("−40 dBm (top) · −100 dBm (bottom)")
+   Text("Live notifications: "+ble.packets+" · malformed: "+ble.malformed)
+   Text("Received rate: "+String.format(java.util.Locale.US,"%.1f",ble.packetRate)+" packets/s")
+   Text("Last live packet age: "+(ble.packetAge?.let{"${it/1000.0} s"}?:"—"))
+   Text("Connections: "+ble.connections+" · Reconnects: "+ble.reconnects+" · Drops: "+ble.drops)
+   Text("RSSI read failures: "+ble.rssiErrors)
+   Text("Last failure: "+ble.lastReason)
+   Text("Connection events (latest first)",fontWeight=FontWeight.Bold)
+   ble.events.take(12).forEach{Text(it,fontSize=11.sp)}
+   Text("Counters and history are session-only. GATT status is Android-reported, not proof of RF failure.",fontSize=10.sp)
+   TextButton(onClick={ble.resetDiagnostics()}){Text("Reset diagnostics")}
+  }
+ }
 }

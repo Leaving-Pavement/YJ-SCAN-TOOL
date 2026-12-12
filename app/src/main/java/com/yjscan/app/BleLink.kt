@@ -30,24 +30,62 @@ class BleLink(private val context:Context){
  private var scanning=false
  private var lastFrame=0L
  private var pcm=0
+ private var subscribed=false
+ private var rssiPending=false
+ private var rssiRequested=0L
+ private var lastRssiPoll=0L
+ private var rateStart=0L
+ private var rateCount=0
+ private var everConnected=false
+ var rssi by mutableStateOf<Int?>(null);private set
+ var scanRssi by mutableStateOf<Int?>(null);private set
+ var minRssi by mutableStateOf<Int?>(null);private set
+ var maxRssi by mutableStateOf<Int?>(null);private set
+ var lastRssi by mutableStateOf<Int?>(null);private set
+ var packets by mutableStateOf(0L);private set
+ var malformed by mutableStateOf(0L);private set
+ var packetRate by mutableStateOf(0.0);private set
+ var packetAge by mutableStateOf<Long?>(null);private set
+ var connections by mutableStateOf(0);private set
+ var reconnects by mutableStateOf(0);private set
+ var drops by mutableStateOf(0);private set
+ var lastReason by mutableStateOf("None");private set
+ var rssiErrors by mutableStateOf(0);private set
+ val signalHistory=mutableStateListOf<Int?>()
+ val events=mutableStateListOf<String>()
+ private fun event(message:String){
+  val stamp=java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.US).format(java.util.Date())
+  events.add(0,stamp+"  "+message);if(events.size>80)events.removeAt(events.lastIndex)
+ }
+ private fun sample(value:Int?){signalHistory.add(value);if(signalHistory.size>120)signalHistory.removeAt(0)}
+ fun resetDiagnostics(){packets=0;malformed=0;rateCount=0;rateStart=SystemClock.elapsedRealtime();packetRate=0.0;connections=0;reconnects=0;drops=0;lastReason="None";rssiErrors=0;minRssi=rssi;maxRssi=rssi;signalHistory.clear();events.clear();everConnected=subscribed;event("Diagnostics reset")}
+ private fun disconnectWithReason(message:String){if(subscribed)drops++;lastReason=message;event(message+" · last RSSI "+(rssi?.toString()?:"—")+" dBm");disconnectInternal();schedule(message)}
  private val received=mutableMapOf<Int,Long>()
  val readings=mutableStateMapOf<Int,Reading>()
  var state by mutableStateOf("OFFLINE");private set
  var detail by mutableStateOf("Connect in Setup");private set
  private val pending=java.util.ArrayDeque<BluetoothGattCharacteristic>()
  private val retry=Runnable{if(active)scan()}
- private val timeout=Runnable{if(active){disconnectInternal();schedule("Connection timed out")}}
+ private val timeout=Runnable{if(active)disconnectWithReason(if(scanning)"Scan timeout" else "Connection/setup timeout")}
  private val watch=object:Runnable{override fun run(){
   if(!active)return
   val now=SystemClock.elapsedRealtime()
   for(id in readings.keys.toList())if(now-(received[id]?:0L)>5000L){readings.remove(id);received.remove(id)}
   if(state=="LIVE" && readings.values.none{it.valid}){state="NO PCM";detail="Waiting for fresh valid readings"}
-  if(gatt!=null && lastFrame>0 && now-lastFrame>15000){disconnectInternal();schedule("Data timeout")}
+  packetAge=if(lastFrame>0)now-lastFrame else null
+  if(rateStart==0L)rateStart=now
+  if(now-rateStart>=2000){packetRate=rateCount*1000.0/(now-rateStart);rateCount=0;rateStart=now}
+  if(subscribed&&now-lastRssiPoll>=2000){
+   lastRssiPoll=now
+   if(rssiPending&&now-rssiRequested>4000){rssiPending=false;rssiErrors++;rssi=null;sample(null)}
+   if(!rssiPending){try{rssiPending=gatt?.readRemoteRssi()==true;rssiRequested=now;if(!rssiPending){rssiErrors++;rssi=null;sample(null)}}catch(_:Exception){rssiErrors++;rssi=null;sample(null)}}
+  }
+  if(gatt!=null && lastFrame>0 && now-lastFrame>15000){disconnectWithReason("APP: 15 s live-packet timeout")}
   handler.postDelayed(this,500)
  }}
  fun start(){if(active)return;active=true;scan();handler.removeCallbacks(watch);handler.post(watch)}
- fun stop(){active=false;handler.removeCallbacksAndMessages(null);disconnectInternal();state="OFFLINE";detail="Disconnected"}
- private fun clear(){readings.clear();received.clear();lastFrame=0;pcm=0;pending.clear()}
+ fun stop(){if(active)event("Manual stop");active=false;handler.removeCallbacksAndMessages(null);disconnectInternal();state="OFFLINE";detail="Disconnected"}
+ private fun clear(){if(subscribed)sample(null);subscribed=false;rssiPending=false;rssi=null;packetAge=null;packetRate=0.0;rateCount=0;rateStart=0;readings.clear();received.clear();lastFrame=0;pcm=0;pending.clear()}
  private fun stopScan(){if(scanning)try{scanner?.stopScan(scanCallback)}catch(_:Exception){};scanning=false;scanner=null}
  private fun disconnectInternal(){stopScan();val old=gatt;gatt=null;try{old?.disconnect();old?.close()}catch(_:Exception){};clear()}
  private fun schedule(message:String){handler.removeCallbacks(timeout);handler.removeCallbacks(retry);state="OFFLINE";detail=message;if(active)handler.postDelayed(retry,3000)}
@@ -67,15 +105,15 @@ class BleLink(private val context:Context){
  private val scanCallback=object:ScanCallback(){
   override fun onScanResult(callbackType:Int,result:ScanResult){handler.post{
    if(!active||!scanning)return@post
-   stopScan();handler.removeCallbacks(timeout);state="CONNECTING";detail="Connecting to scanner"
+   scanRssi=result.rssi;event("Advertisement: "+result.rssi+" dBm");stopScan();handler.removeCallbacks(timeout);state="CONNECTING";detail="Connecting to scanner"
    try{gatt=result.device.connectGatt(context,false,callback,BluetoothDevice.TRANSPORT_LE);handler.postDelayed(timeout,12000)}catch(e:Exception){disconnectInternal();schedule("Connection failed")}
   }}
   override fun onScanFailed(errorCode:Int){handler.post{if(active&&scanning){disconnectInternal();schedule("Scan error "+errorCode)}}}
  }
- private fun fail(message:String){disconnectInternal();schedule(message)}
+ private fun fail(message:String){disconnectWithReason(message)}
  private fun subscribeNext(g:BluetoothGatt){
   val c=pending.poll()
-  if(c==null){handler.removeCallbacks(timeout);lastFrame=SystemClock.elapsedRealtime();state="NO PCM";detail="Bluetooth connected; waiting for PCM";return}
+  if(c==null){handler.removeCallbacks(timeout);lastFrame=SystemClock.elapsedRealtime();subscribed=true;lastRssiPoll=0;connections++;if(everConnected)reconnects++;everConnected=true;event("Notifications subscribed");state=if(readings.values.any{it.valid})"LIVE" else "NO PCM";detail="Bluetooth connected";return}
   try{
    val d=c.getDescriptor(cccd)
    if(d==null||!g.setCharacteristicNotification(c,true)){fail("Notification unavailable");return}
@@ -88,7 +126,7 @@ class BleLink(private val context:Context){
   if(g!==gatt||!active)return@post
   val now=SystemClock.elapsedRealtime()
   when(c.uuid){
-   live->{val r=Protocol.live(bytes)?:return@post;lastFrame=now;pcm=r.pcm
+   live->{val r=Protocol.live(bytes);if(r==null){malformed++;return@post};packets++;rateCount++;lastFrame=now;pcm=r.pcm
     if(pcm!=1){readings.clear();received.clear();state="NO PCM";detail="Scanner connected; PCM unavailable"}
     else {readings[r.pid]=r;received[r.pid]=now;if(r.valid){state="LIVE";detail="Receiving PCM data"}}
    }
@@ -96,9 +134,15 @@ class BleLink(private val context:Context){
   }
  }}
  private val callback=object:BluetoothGattCallback(){
+  override fun onReadRemoteRssi(g:BluetoothGatt,value:Int,statusCode:Int){handler.post{
+   if(g!==gatt||!active||!subscribed)return@post
+   rssiPending=false
+   if(statusCode==BluetoothGatt.GATT_SUCCESS){rssi=value;lastRssi=value;minRssi=minOf(minRssi?:value,value);maxRssi=maxOf(maxRssi?:value,value);sample(value)}
+   else{rssi=null;rssiErrors++;sample(null)}
+  }}
   override fun onConnectionStateChange(g:BluetoothGatt,statusCode:Int,newState:Int){handler.post{
    if(g!==gatt||!active)return@post
-   if(statusCode!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED){fail("Scanner disconnected");return@post}
+   if(statusCode!=BluetoothGatt.GATT_SUCCESS||newState==BluetoothProfile.STATE_DISCONNECTED){fail("GATT disconnect: status "+statusCode+", state "+newState);return@post}
    if(newState==BluetoothProfile.STATE_CONNECTED){state="CONNECTING";detail="Discovering scanner service";try{if(!g.discoverServices())fail("Discovery failed")}catch(_:Exception){fail("Discovery failed")}}
   }}
   override fun onServicesDiscovered(g:BluetoothGatt,statusCode:Int){handler.post{

@@ -12,3 +12,6 @@ Final Heritage layout adjustments: tighter height budget, larger dial faces with
 
 ## v0.3
 BLE scan filtered by protocol service UUID; subscribe to live and status characteristics sequentially; automatic reconnect while live mode is active; stale per-PID readings cleared after 5 seconds; no valid PCM values shown when disconnected. Android runtime permissions required. Demo remains default. Live fault codes and logging deferred. Firmware advertisement and real notification cadence require hardware validation. O2 qualitative voltage indication is not AFR or confirmed closed-loop operation. Cam/crank remains unavailable.
+
+## v0.3.1
+Setup Bluetooth diagnostics: connected RSSI queried approximately every 2 seconds after subscriptions, advertisement RSSI, min/max and last signal, signal history with gaps, live packet rate/count/age, malformed count, connection and reconnection counters, Android GATT status and explicit app timeout reasons. Session-only history; no firmware or decoding changes. Existing 15-second live-packet timeout retained for comparison. Hardware testing pending.
