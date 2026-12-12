@@ -69,21 +69,21 @@ private val teal=Color(0xFF2DD4BF)
     val raw=listOf(218,210,if(drive)(85+30*sin(tick/8.0)).roundToInt() else 44,if(drive)140 else 97,if(drive)(75+25*sin(tick/8.0)).roundToInt() else (24+sin(tick/4.0)*1.5).roundToInt(),236,if(tick%4<2)3 else 40,28,21,if(drive)(35+12*sin(tick/8.0)).roundToInt() else 0,0)
     val values=pids.mapIndexed{i,p-> Reading(p.id,if(!demo)5 else if(i==10)3 else 0,raw[i],tick*500L,if(demo)1 else 2)}
     MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFFE7B660),secondary=Color(0xFFE76B40),background=Color(0xFF101010),surface=Color(0xFF252525),surfaceVariant=Color(0xFF303030),onSurface=Color(0xFFE8E5DA),onSurfaceVariant=Color(0xFFC5C1B5))else lightColorScheme()){
-        Scaffold(contentWindowInsets=WindowInsets.safeDrawing,bottomBar={if(!full)NavigationBar(containerColor=MaterialTheme.colorScheme.surface){listOf("Cluster","Graphs","Codes","Logs","Setup").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("◴","≋","!","▣","⚙")[i],fontSize=22.sp)},label={Text(s)})}}}){padding->
+        Scaffold(contentWindowInsets=WindowInsets.safeDrawing,bottomBar={if(!full)NavigationBar(containerColor=MaterialTheme.colorScheme.surface){listOf("Cluster","Graphs","Codes","Logs","Setup").forEachIndexed{i,s->NavigationBarItem(colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF494034),selectedIconColor=Color(0xFFE5B65B),selectedTextColor=Color(0xFFE5B65B)),selected=tab==i,onClick={tab=i},icon={Text(listOf("◴","≋","!","▣","⚙")[i],fontSize=22.sp)},label={Text(s)})}}}){padding->
             BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal=8.dp)){
                 val cols=if(maxWidth>=600.dp)4 else 2
                 val auxiliary=order.filter{it in selected&&it !in listOf(17,65,18)}
                 val rows=(auxiliary.size+cols-1)/cols
                 val majorVisible=order.any{it in selected&&it in listOf(17,65)}
-                val overhead=if(18 in selected)86.dp else 58.dp
-                val available=(maxHeight-overhead).coerceAtLeast(200.dp)
-                val majorHeight=if(majorVisible)(available/(1f+rows*.62f)).coerceIn(120.dp,260.dp) else 0.dp
-                val minorHeight=((available-majorHeight)/(rows.coerceAtLeast(1))).coerceIn(84.dp,155.dp)
-                LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(vertical=6.dp)){
+                val overhead= (if(18 in selected) 38.dp else 8.dp) + 44.dp + 12.dp + (rows + (if(majorVisible) 1 else 0))*4.dp
+                val available=(maxHeight-overhead).coerceAtLeast(160.dp)
+                val majorHeight=if(majorVisible)(available/(1f+rows*.52f)).coerceIn(100.dp,280.dp) else 0.dp
+                val minorHeight=((available-majorHeight)/(rows.coerceAtLeast(1))).coerceIn(64.dp,155.dp)
+                LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(vertical=4.dp)){
                     item{
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().height(40.dp),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){
-                                Text(if(full)"YJ-SCAN" else "YJ-SCAN · 2.5L",fontSize=if(full)14.sp else 19.sp,fontWeight=FontWeight.Bold)
+                                Text(if(full)"YJ-SCAN" else "YJ-SCAN · 2.5L",fontSize=if(full)13.sp else 16.sp,fontWeight=FontWeight.Bold)
                                 Text(if(demo)"DEMO · SIMULATED" else "OFFLINE · NO DATA",fontSize=11.sp,color=MaterialTheme.colorScheme.primary)
                             }
                             if(tab==0)TextButton(onClick={full=!full},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(if(full)"Exit" else "Drive view")}
@@ -98,8 +98,8 @@ private val teal=Color(0xFF2DD4BF)
                         }
                         1->{item{Text("Engine speed · RPM",style=MaterialTheme.typography.titleLarge);ClusterPlot(history,4000f,blue);Text("0–4000 RPM · 30 seconds · demo")};item{Text("O₂ voltage",style=MaterialTheme.typography.titleLarge);ClusterPlot(oxygenHistory,1f,teal);Text("0–1 V · 30 seconds · demo")}}
                         2->{item{Card{Column(Modifier.padding(16.dp)){Text("Fault codes",style=MaterialTheme.typography.titleLarge);Text(if(!demo)"Offline" else if(scanned)"Demo: no stored code bytes · 10 FE 0E" else "Demo request ready");Button(onClick={scanned=true},enabled=demo){Text("Read demo codes")};Text("Erase remains physical-scanner only.")}}}}
-                        3->{item{Text("Data logging",style=MaterialTheme.typography.titleLarge);Text("Not enabled in v0.2.2. Future sessions will preserve raw readings, validity, timestamps and CSV export. No simulated data is recorded as vehicle data.")}}
-                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{demo=it;scanned=false})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text("Raw data viewer · simulated",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.2.2 · Firmware protocol 1 · Felipe Rabat")}}
+                        3->{item{Text("Data logging",style=MaterialTheme.typography.titleLarge);Text("Not enabled in v0.2.3. Future sessions will preserve raw readings, validity, timestamps and CSV export. No simulated data is recorded as vehicle data.")}}
+                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{demo=it;scanned=false})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text("Raw data viewer · simulated",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.2.3 · Firmware protocol 1 · Felipe Rabat")}}
                     }
                 }
             }
@@ -131,27 +131,27 @@ private fun fmt(v:Double?,digits:Int=0)=if(v==null)"—" else String.format(java
 @Composable private fun ClusterGauge(r:Reading,running:Boolean,height:Dp,modifier:Modifier=Modifier){
  val spec=clusterSpec(r.pid);val v=clusterValue(r)
  val major=r.pid==17||r.pid==65
- val dial=major||r.pid in listOf(5,10,11,21)
+ val dial=major||r.pid in listOf(5,10,11,21,27)
  val ink=Color(0xFFE8E5DA);val needle=Color(0xFFEA6439);val amber=Color(0xFFE5B65B);val muted=Color(0xFFAAA79D)
  val fraction by animateFloatAsState((((v?:spec.low)-spec.low)/(spec.high-spec.low)).toFloat().coerceIn(0f,1f),tween(300),label="heritage needle")
  val reading=when(r.pid){2->when{v==null->"—";!running->"NOT READY";v<0.40->"LEAN";v>0.50->"RICH";else->"CROSSOVER"};else->fmt(v,spec.decimals)}
  Card(modifier.height(height).border(1.dp,Color(0xFF4A4A45),RoundedCornerShape(5.dp)),shape=RoundedCornerShape(5.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF252525))){
   Column(Modifier.fillMaxSize().padding(horizontal=5.dp,vertical=3.dp),verticalArrangement=Arrangement.SpaceBetween){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-    Text(spec.title,color=ink,fontSize=if(major)12.sp else 10.sp,fontWeight=FontWeight.Bold,maxLines=1,modifier=Modifier.weight(1f))
+    Text(spec.title,color=ink,fontSize=if(major)11.sp else 10.sp,fontWeight=FontWeight.Bold,maxLines=1,modifier=Modifier.weight(1f))
     if(r.pid in listOf(65,21,27))Text("?",color=amber,fontSize=10.sp)
    }
    if(dial){
     Canvas(Modifier.fillMaxWidth().weight(1f)){
      val start=if(major)140f else 180f
      val sweep=if(major)260f else 180f
-     val radius=minOf(size.width*.44f,size.height*(if(major).46f else .81f)).coerceAtLeast(1f)
-     val center=Offset(size.width/2,if(major)size.height/2 else size.height*.91f)
+     val radius=minOf(size.width*.47f,size.height*(if(major).49f else .88f)).coerceAtLeast(1f)
+     val center=Offset(size.width/2,if(major)size.height/2 else size.height*.95f)
      val origin=Offset(center.x-radius,center.y-radius);val extent=Size(radius*2,radius*2)
      if(major){drawCircle(Color(0xFF090909),radius,center);drawCircle(Color(0xFF4A4A45),radius,center,style=Stroke(2.dp.toPx()))}
      else {drawArc(Color(0xFF090909),180f,180f,true,origin,extent);drawArc(Color(0xFF4A4A45),180f,180f,false,origin,extent,style=Stroke(1.dp.toPx()))}
      val steps=when(r.pid){17->35;65->40;else->8}
-     val labelEvery=if(major)5 else 4
+     val labelEvery=if(r.pid==65 && radius<65.dp.toPx())10 else if(major)5 else 4
      val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=ink.toArgb();textSize=minOf(if(major)12.sp.toPx() else 10.sp.toPx(),radius*.23f);textAlign=android.graphics.Paint.Align.CENTER;typeface=android.graphics.Typeface.DEFAULT_BOLD}
      for(i in 0..steps){
       val angle=(start+sweep*i/steps)*Math.PI/180
@@ -160,12 +160,13 @@ private fun fmt(v:Double?,digits:Int=0)=if(v==null)"—" else String.format(java
       drawLine(ink,Offset(center.x+c*outer,center.y+si*outer),Offset(center.x+c*inner,center.y+si*inner),if(i%labelEvery==0)2.dp.toPx() else 1.dp.toPx())
       if(i%labelEvery==0){val rr=radius*.59f;val n=spec.low+(spec.high-spec.low)*i/steps;val label=if(r.pid==17)(n/1000).roundToInt().toString() else n.roundToInt().toString();drawContext.canvas.nativeCanvas.drawText(label,center.x+c*rr,center.y+si*rr+paint.textSize*.33f,paint)}
      }
+     if(r.pid==17){paint.textSize=radius*.14f;drawContext.canvas.nativeCanvas.drawText("×1000",center.x,center.y+radius*.66f,paint)}
      if(v!=null){val angle=(start+sweep*fraction)*Math.PI/180;val c=kotlin.math.cos(angle).toFloat();val si=sin(angle).toFloat();drawLine(needle,Offset(center.x-c*radius*.13f,center.y-si*radius*.13f),Offset(center.x+c*radius*.86f,center.y+si*radius*.86f),if(major)3.dp.toPx() else 2.dp.toPx(),cap=StrokeCap.Round);drawCircle(Color(0xFF393939),radius*.075f,center);drawCircle(needle,radius*.035f,center)}
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.Bottom){Text(reading,color=ink,fontSize=if(major)28.sp else 19.sp,fontWeight=FontWeight.Bold,maxLines=1);Spacer(Modifier.width(4.dp));Text(if(r.pid==17)"RPM" else spec.unit,color=muted,fontSize=10.sp,modifier=Modifier.padding(bottom=2.dp))}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.Bottom){Text(reading,color=ink,fontSize=if(major)26.sp else if(height<90.dp)16.sp else 19.sp,fontWeight=FontWeight.Bold,maxLines=1);Spacer(Modifier.width(4.dp));Text(if(r.pid==17)"RPM" else spec.unit,color=muted,fontSize=10.sp,modifier=Modifier.padding(bottom=2.dp))}
    }else{
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.Bottom){Text(reading,color=ink,fontSize=if(r.pid==2)16.sp else 23.sp,fontWeight=FontWeight.Bold,maxLines=1);if(r.pid!=2){Spacer(Modifier.width(3.dp));Text(spec.unit,color=muted,fontSize=10.sp,modifier=Modifier.padding(bottom=2.dp))}else{Spacer(Modifier.width(4.dp));Text(fmt(v,2)+" V",color=muted,fontSize=9.sp)}}
-    Canvas(Modifier.fillMaxWidth().height(12.dp)){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.Bottom){Text(reading,color=ink,fontSize=if(r.pid==2)15.sp else if(height<90.dp)18.sp else 23.sp,fontWeight=FontWeight.Bold,maxLines=1);if(r.pid!=2){Spacer(Modifier.width(3.dp));Text(spec.unit,color=muted,fontSize=10.sp,modifier=Modifier.padding(bottom=2.dp))}else{Spacer(Modifier.width(4.dp));Text(fmt(v,2)+" V",color=muted,fontSize=9.sp)}}
+    Canvas(Modifier.fillMaxWidth().height(if(height<90.dp)8.dp else 12.dp)){
      if(r.pid==2){drawRect(Color(0xFF658CA5),Offset.Zero,Size(size.width*.4f,size.height));drawRect(muted,Offset(size.width*.4f,0f),Size(size.width*.1f,size.height));drawRect(amber,Offset(size.width*.5f,0f),Size(size.width*.5f,size.height));if(v!=null&&running){val x=(v.toFloat().coerceIn(0f,1f)*size.width).coerceIn(2f,size.width-2f);drawLine(ink,Offset(x,0f),Offset(x,size.height),2.dp.toPx())}}
      else {val gap=2.dp.toPx();val count=20;val w=((size.width-gap*(count-1))/count).coerceAtLeast(1f);for(i in 0 until count){val x=i*(w+gap);drawRect(Color(0xFF484848),Offset(x,0f),Size(w,size.height));val fill=(fraction*count-i).coerceIn(0f,1f);if(v!=null&&fill>0)drawRect(needle,Offset(x,0f),Size(w*fill,size.height))}}
     }
