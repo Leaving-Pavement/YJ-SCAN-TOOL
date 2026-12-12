@@ -93,7 +93,7 @@ private val teal=Color(0xFF2DD4BF)
                         0->{
                             val major=order.filter{it in selected&&it in listOf(17,65)}
                             if(major.isNotEmpty())item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){major.forEach{pid->ClusterGauge(values.first{it.pid==pid},demo,majorHeight,Modifier.weight(1f))}}}
-                            items(auxiliary.chunked(cols)){group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){group.forEach{pid->ClusterGauge(values.first{it.pid==pid},demo,Modifier.weight(1f))};repeat(cols-group.size){Spacer(Modifier.weight(1f))}}}
+                            items(auxiliary.chunked(cols)){group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){group.forEach{pid->ClusterGauge(values.first{it.pid==pid},demo,minorHeight,Modifier.weight(1f))};repeat(cols-group.size){Spacer(Modifier.weight(1f))}}}
                             if(18 in selected)item{Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(8.dp)){Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween){Text("CAM / CRANK",fontSize=11.sp);Text("UNAVAILABLE",fontSize=11.sp,color=Color(0xFFFFBC66))}}}
                         }
                         1->{item{Text("Engine speed · RPM",style=MaterialTheme.typography.titleLarge);ClusterPlot(history,4000f,blue);Text("0–4000 RPM · 30 seconds · demo")};item{Text("O₂ voltage",style=MaterialTheme.typography.titleLarge);ClusterPlot(oxygenHistory,1f,teal);Text("0–1 V · 30 seconds · demo")}}
