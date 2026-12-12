@@ -9,3 +9,6 @@ Factory-inspired charcoal panels, orange needles, cream markings, circular prima
 
 ## v0.2.3
 Final Heritage layout adjustments: tighter height budget, larger dial faces within available space, RPM x1000 label, amber navigation selection, matching intake temperature dial. Device validation pending. No decoder or BLE changes.
+
+## v0.3
+BLE scan filtered by protocol service UUID; subscribe to live and status characteristics sequentially; automatic reconnect while live mode is active; stale per-PID readings cleared after 5 seconds; no valid PCM values shown when disconnected. Android runtime permissions required. Demo remains default. Live fault codes and logging deferred. Firmware advertisement and real notification cadence require hardware validation. O2 qualitative voltage indication is not AFR or confirmed closed-loop operation. Cam/crank remains unavailable.

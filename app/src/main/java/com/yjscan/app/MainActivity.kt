@@ -1,6 +1,8 @@
 package com.yjscan.app
 
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
@@ -45,6 +47,12 @@ private val teal=Color(0xFF2DD4BF)
 @Composable fun YjApp(){
     var tab by rememberSaveable{mutableStateOf(0)}
     var demo by rememberSaveable{mutableStateOf(true)}
+    val context=LocalContext.current
+    val ble=remember{BleLink(context.applicationContext)}
+    var permission by remember{mutableStateOf(bleAllowed(context))}
+    val permissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){permission=bleAllowed(context);if(permission){demo=false;ble.start()}}
+    DisposableEffect(ble){onDispose{ble.stop()}}
+    LaunchedEffect(demo,permission){if(demo)ble.stop() else if(permission)ble.start()}
     var drive by rememberSaveable{mutableStateOf(false)}
     var dark by rememberSaveable{mutableStateOf(true)}
     var tick by remember{mutableStateOf(0)}
@@ -67,7 +75,13 @@ private val teal=Color(0xFF2DD4BF)
     val oxygenHistory=remember{mutableStateListOf<Float>()}
     LaunchedEffect(demo,drive){history.clear();oxygenHistory.clear();if(demo) while(true){delay(500);tick++;history.add(if(drive)(75+25*sin(tick/8.0)).roundToInt()*32f else (24+sin(tick/4.0)*1.5).roundToInt()*32f);oxygenHistory.add(if(tick%4<2)0.0588f else 0.784f);if(history.size>60)history.removeAt(0);if(oxygenHistory.size>60)oxygenHistory.removeAt(0)}}
     val raw=listOf(218,210,if(drive)(85+30*sin(tick/8.0)).roundToInt() else 44,if(drive)140 else 97,if(drive)(75+25*sin(tick/8.0)).roundToInt() else (24+sin(tick/4.0)*1.5).roundToInt(),236,if(tick%4<2)3 else 40,28,21,if(drive)(35+12*sin(tick/8.0)).roundToInt() else 0,0)
-    val values=pids.mapIndexed{i,p-> Reading(p.id,if(!demo)5 else if(i==10)3 else 0,raw[i],tick*500L,if(demo)1 else 2)}
+    val values=pids.mapIndexed{i,p->if(demo)Reading(p.id,if(i==10)3 else 0,raw[i],tick*500L,1) else ble.readings[p.id]?:Reading(p.id,5,0,0,2)}
+    val running=demo || (ble.readings[17]?.numeric()?:0.0)>0.0
+    val linkLabel=if(demo)"DEMO" else ble.state
+    val linkColor=when(linkLabel){"LIVE"->Color(0xFF78C98A);"OFFLINE","NO PCM"->Color(0xFFF07865);else->Color(0xFFE5B65B)}
+    LaunchedEffect(demo,ble.state){
+      if(!demo){history.clear();oxygenHistory.clear();while(true){delay(500);val rpm=ble.readings[17]?.numeric();val o2=ble.readings[2]?.numeric();if(rpm!=null)history.add(rpm.toFloat()) else history.clear();if(o2!=null)oxygenHistory.add(o2.toFloat()) else oxygenHistory.clear();if(history.size>60)history.removeAt(0);if(oxygenHistory.size>60)oxygenHistory.removeAt(0)}}
+    }
     MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFFE7B660),secondary=Color(0xFFE76B40),background=Color(0xFF101010),surface=Color(0xFF252525),surfaceVariant=Color(0xFF303030),onSurface=Color(0xFFE8E5DA),onSurfaceVariant=Color(0xFFC5C1B5))else lightColorScheme()){
         Scaffold(contentWindowInsets=WindowInsets.safeDrawing,bottomBar={if(!full)NavigationBar(containerColor=MaterialTheme.colorScheme.surface){listOf("Cluster","Graphs","Codes","Logs","Setup").forEachIndexed{i,s->NavigationBarItem(colors=NavigationBarItemDefaults.colors(indicatorColor=Color(0xFF494034),selectedIconColor=Color(0xFFE5B65B),selectedTextColor=Color(0xFFE5B65B)),selected=tab==i,onClick={tab=i},icon={Text(listOf("◴","≋","!","▣","⚙")[i],fontSize=22.sp)},label={Text(s)})}}}){padding->
             BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal=8.dp)){
@@ -82,9 +96,9 @@ private val teal=Color(0xFF2DD4BF)
                 LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(vertical=4.dp)){
                     item{
                         Row(Modifier.fillMaxWidth().height(40.dp),verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){
-                                Text(if(full)"YJ-SCAN" else "YJ-SCAN · 2.5L",fontSize=if(full)13.sp else 16.sp,fontWeight=FontWeight.Bold)
-                                Text(if(demo)"DEMO · SIMULATED" else "OFFLINE · NO DATA",fontSize=11.sp,color=MaterialTheme.colorScheme.primary)
+                            Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                Text("YJ-SCAN",fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                                Text(linkLabel,fontSize=10.sp,color=linkColor,maxLines=1)
                             }
                             if(tab==0)TextButton(onClick={full=!full},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(if(full)"Exit" else "Drive view")}
                         }
@@ -92,14 +106,14 @@ private val teal=Color(0xFF2DD4BF)
                     when(tab){
                         0->{
                             val major=order.filter{it in selected&&it in listOf(17,65)}
-                            if(major.isNotEmpty())item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){major.forEach{pid->ClusterGauge(values.first{it.pid==pid},demo,majorHeight,Modifier.weight(1f))}}}
-                            items(auxiliary.chunked(cols)){group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){group.forEach{pid->ClusterGauge(values.first{it.pid==pid},demo,minorHeight,Modifier.weight(1f))};repeat(cols-group.size){Spacer(Modifier.weight(1f))}}}
+                            if(major.isNotEmpty())item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){major.forEach{pid->ClusterGauge(values.first{it.pid==pid},running,majorHeight,Modifier.weight(1f))}}}
+                            items(auxiliary.chunked(cols)){group->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){group.forEach{pid->ClusterGauge(values.first{it.pid==pid},running,minorHeight,Modifier.weight(1f))};repeat(cols-group.size){Spacer(Modifier.weight(1f))}}}
                             if(18 in selected)item{Surface(color=MaterialTheme.colorScheme.surface,shape=RoundedCornerShape(8.dp)){Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.SpaceBetween){Text("CAM / CRANK",fontSize=11.sp);Text("UNAVAILABLE",fontSize=11.sp,color=Color(0xFFFFBC66))}}}
                         }
-                        1->{item{Text("Engine speed · RPM",style=MaterialTheme.typography.titleLarge);ClusterPlot(history,4000f,blue);Text("0–4000 RPM · 30 seconds · demo")};item{Text("O₂ voltage",style=MaterialTheme.typography.titleLarge);ClusterPlot(oxygenHistory,1f,teal);Text("0–1 V · 30 seconds · demo")}}
-                        2->{item{Card{Column(Modifier.padding(16.dp)){Text("Fault codes",style=MaterialTheme.typography.titleLarge);Text(if(!demo)"Offline" else if(scanned)"Demo: no stored code bytes · 10 FE 0E" else "Demo request ready");Button(onClick={scanned=true},enabled=demo){Text("Read demo codes")};Text("Erase remains physical-scanner only.")}}}}
-                        3->{item{Text("Data logging",style=MaterialTheme.typography.titleLarge);Text("Not enabled in v0.2.3. Future sessions will preserve raw readings, validity, timestamps and CSV export. No simulated data is recorded as vehicle data.")}}
-                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{demo=it;scanned=false})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text("Raw data viewer · simulated",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.2.3 · Firmware protocol 1 · Felipe Rabat")}}
+                        1->{item{Text("Engine speed · RPM",style=MaterialTheme.typography.titleLarge);ClusterPlot(history,4000f,blue);Text("0–4000 RPM · 30 seconds · "+linkLabel)};item{Text("O₂ voltage",style=MaterialTheme.typography.titleLarge);ClusterPlot(oxygenHistory,1f,teal);Text("0–1 V · 30 seconds · "+linkLabel)}}
+                        2->{item{Card{Column(Modifier.padding(16.dp)){Text("Fault codes",style=MaterialTheme.typography.titleLarge);Text(if(!demo)"Live fault-code requests are not enabled in this release" else if(scanned)"Demo: no stored code bytes · 10 FE 0E" else "Demo request ready");Button(onClick={scanned=true},enabled=demo){Text("Read demo codes")};Text("Erase remains physical-scanner only.")}}}}
+                        3->{item{Text("Data logging",style=MaterialTheme.typography.titleLarge);Text("Not enabled in v0.3. Future sessions will preserve raw readings, validity, timestamps and CSV export. No simulated data is recorded as vehicle data.")}}
+                        4->{item{Text("Settings",style=MaterialTheme.typography.titleLarge);Text("Bluetooth: "+linkLabel,color=linkColor);Text(if(demo)"Demo data only" else ble.detail);Button(onClick={if(bleAllowed(context)){permission=true;demo=false;ble.stop();ble.start()}else permissionLauncher.launch(blePermissions())}){Text("Connect scanner")};Row(verticalAlignment=Alignment.CenterVertically){Text("Demo mode",Modifier.weight(1f));Switch(demo,{if(it){demo=true;scanned=false}else if(bleAllowed(context)){permission=true;demo=false}else permissionLauncher.launch(blePermissions())})};Row(verticalAlignment=Alignment.CenterVertically){Text("Simulated driving",Modifier.weight(1f));Switch(drive,{drive=it},enabled=demo)};Row(verticalAlignment=Alignment.CenterVertically){Text("Night mode",Modifier.weight(1f));Switch(dark,{dark=it})};Text("Dashboard gauges");order.forEachIndexed{index,pid->Row(verticalAlignment=Alignment.CenterVertically){Checkbox(pid in selected,{checked->selected=if(checked)selected+pid else selected.filter{it!=pid}.toIntArray()});Text(clusterSpec(pid).title,Modifier.weight(1f),fontSize=12.sp);TextButton(onClick={val next=order.copyOf();next[index]=next[index-1];next[index-1]=pid;order=next},enabled=index>0){Text("↑")};TextButton(onClick={val next=order.copyOf();next[index]=next[index+1];next[index+1]=pid;order=next},enabled=index<order.lastIndex){Text("↓")}}};Text("RPM and speed remain in the primary row; cam/crank remains in the status strip.",fontSize=11.sp);TextButton(onClick={order=defaults.toIntArray();selected=defaults.toIntArray()}){Text("Reset dashboard")};Text(if(demo)"Raw data viewer · simulated" else "Raw data viewer · live",style=MaterialTheme.typography.titleMedium)};items(values){r->Text("PID %02X  raw %02X  status %d  t=%d ms".format(r.pid,r.raw,r.status,r.timestamp),style=MaterialTheme.typography.bodySmall)};item{Text("App 0.3 · Firmware protocol 1 · Felipe Rabat")}}
                     }
                 }
             }
